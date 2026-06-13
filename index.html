@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>momobilan</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #87CEEB;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none; 
+        }
+        #gameCanvas {
+            border: 2px solid #000;
+            background-color: #228B22;
+            display: block;
+        }
+        #startBtn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 20px 40px;
+            font-size: 24px;
+            background-color: #FF4500;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            z-index: 10;
+        }
+        #startBtn.hidden {
+            display: none;
+        }
+        #controls {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 40px;
+        }
+        .controlBtn {
+            padding: 20px 40px;
+            font-size: 20px;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: white;
+            border: 2px solid #ff2d2d;
+            border-radius: 50px;
+            cursor: pointer;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+    <button id="startBtn">klik klo mau main game nya </button>
+    <div id="controls" style="display: none;">
+        <button class="controlBtn" id="leftBtn">kiri y</button>
+        <button class="controlBtn" id="rightBtn">kanan y</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('startBtn');
+        const controls = document.getElementById('controls');
+        
+        // Game variables
+        let gameRunning = false;
+        let carX = canvas.width / 2 - 25;
+        const carY = canvas.height - 120;
+        const carWidth = 50;
+        const carHeight = 80;
+        let roadOffset = 0;
+        let obstacles = [];
+        let score = 0;
+        let gameSpeed = 5; // Kecepatan melaju
+
+        // Control tracking
+        const keys = {
+            left: false,
+            right: false
+        };
+
+        function drawRoad() {
+            ctx.fillStyle = '#228B22'; // Rumput
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#333'; // Aspal
+            ctx.fillRect(50, 0, canvas.width - 100, canvas.height);
+
+            // Garis pembatas jalan kiri-kanan
+            ctx.fillStyle = '#FFF';
+            ctx.fillRect(55, 0, 5, canvas.height);
+            ctx.fillRect(canvas.width - 60, 0, 5, canvas.height);
+
+            // Garis putus-putus tengah (bergerak)
+            ctx.setLineDash([30, 20]);
+            ctx.lineDashOffset = -roadOffset;
+            ctx.strokeStyle = '#FFF';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset dash
+        }
+
+        function drawCar(x, y, color = '#FF0000') {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, carWidth, carHeight);
+            
+            // Atap/Kaca
+            ctx.fillStyle = '#333';
+            ctx.fillRect(x + 5, y + 20, carWidth - 10, 30);
+            
+            // Lampu depan
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(x + 5, y, 10, 5);
+            ctx.fillRect(x + carWidth - 15, y, 10, 5);
+
+            // Roda
+            ctx.fillStyle = '#000';
+            ctx.fillRect(x - 5, y + 10, 10, 15);
+            ctx.fillRect(x + carWidth - 5, y + 10, 10, 15);
+            ctx.fillRect(x - 5, y + carHeight - 25, 10, 15);
+            ctx.fillRect(x + carWidth - 5, y + carHeight - 25, 10, 15);
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            // Efek melaju ke depan (road scrolling)
+            roadOffset += gameSpeed;
+
+            // Kontrol halus
+            if (keys.left) carX -= 5;
+            if (keys.right) carX += 5;
+
+            // Batasi mobil agar tidak keluar aspal
+            carX = Math.max(60, Math.min(canvas.width - 110, carX));
+
+            // Obstacles logic
+            obstacles.forEach(obs => {
+                obs.y += gameSpeed;
+            });
+
+            obstacles = obstacles.filter(obs => obs.y < canvas.height);
+
+            if (Math.random() < 0.02) {
+                const laneX = [70, 175, 280];
+                const randomX = laneX[Math.floor(Math.random() * laneX.length)];
+                
+                // Pastikan tidak bertumpuk terlalu dekat
+                if (obstacles.length === 0 || obstacles[obstacles.length-1].y > 150) {
+                    obstacles.push({ x: randomX, y: -100 });
+                }
+            }
+
+            // Collision detection
+            obstacles.forEach(obs => {
+                if (carX < obs.x + carWidth - 5 && carX + carWidth > obs.x + 5 &&
+                    carY < obs.y + carHeight - 5 && carY + carHeight > obs.y + 5) {
+                    gameRunning = false;
+                    setTimeout(() => {
+                        alert('Game Over! Score: ' + Math.floor(score));
+                        resetGame();
+                    }, 10);
+                }
+            });
+
+            score  += 0.1;
+            gameSpeed += 0.001; // Tambah kecepatan perlahan
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawRoad();
+            drawCar(carX, carY, '#FF0000');
+            obstacles.forEach(obs => drawCar(obs.x, obs.y, '#0000FF'));
+
+            ctx.fillStyle = '#FFF';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText('Score: ' + Math.floor(score), 20, 40);
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            if (gameRunning) requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            carX = canvas.width / 2 - 25;
+            obstacles = [];
+            score = 0;
+            gameSpeed = 5;
+            gameRunning = false;
+            startBtn.classList.remove('hidden');
+            controls.style.display = 'none';
+        }
+
+        startBtn.addEventListener('click', () => {
+            gameRunning = true;
+            startBtn.classList.add('hidden');
+            controls.style.display = 'flex';
+            gameLoop();
+        });
+
+        // Kontrol Keyboard (Desktop)
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') keys.left = true;
+            if (e.key === 'ArrowRight') keys.right = true;
+        });
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft') keys.left = false;
+            if (e.key === 'ArrowRight') keys.right = false;
+        });
+
+        // Kontrol Tombol (Mobile/Click)
+        const setupBtn = (btnId, key) => {
+            const btn = document.getElementById(btnId);
+            const startEvent = (e) => { e.preventDefault(); keys[key] = true; };
+            const endEvent = (e) => { e.preventDefault(); keys[key] = false; };
+            
+            btn.addEventListener('touchstart', startEvent);
+            btn.addEventListener('touchend', endEvent);
+            btn.addEventListener('mousedown', startEvent);
+            btn.addEventListener('mouseup', endEvent);
+            btn.addEventListener('mouseleave', endEvent);
+        };
+
+        setupBtn('leftBtn', 'left');
+        setupBtn('rightBtn', 'right');
+    </script>
+</body>
+</html>
